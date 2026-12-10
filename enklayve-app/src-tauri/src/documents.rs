@@ -691,12 +691,7 @@ fn extract_spreadsheet_text(path: &Path) -> Result<String> {
                     .iter()
                     .enumerate()
                     .map(|(idx, cell)| {
-                        let cell_str = format!("{}", cell);
-                        let truncated = if cell_str.len() > 30 {
-                            format!("{}...", &cell_str[..27])
-                        } else {
-                            cell_str
-                        };
+                        let truncated = truncate_cell(&format!("{}", cell));
                         format!("{:width$}", truncated, width = col_widths[idx])
                     })
                     .collect();
@@ -711,6 +706,59 @@ fn extract_spreadsheet_text(path: &Path) -> Result<String> {
     crate::logger::log_info(&format!("Extracted {} characters from spreadsheet", output.len()));
 
     Ok(output)
+}
+
+/// Cap a cell at 30 bytes, cutting on a char boundary so non-ASCII text can't panic.
+fn truncate_cell(cell: &str) -> String {
+    if cell.len() <= 30 {
+        return cell.to_string();
+    }
+    let mut end = 27;
+    while !cell.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}...", &cell[..end])
+}
+
+#[cfg(test)]
+mod spreadsheet_tests {
+    use super::*;
+
+    #[test]
+    fn truncate_cell_keeps_short_cells_and_cuts_long_ones() {
+        assert_eq!(truncate_cell("short"), "short");
+        assert_eq!(truncate_cell(&"a".repeat(40)), format!("{}...", "a".repeat(27)));
+    }
+
+    #[test]
+    fn truncate_cell_does_not_split_multibyte_chars() {
+        // Byte 27 is a boundary in the CJK string but falls inside an "é" in the accented one.
+        let cjk = "日本語のテキストです日本語のテキストです";
+        assert_eq!(truncate_cell(cjk), format!("{}...", &cjk[..27]));
+        let accented = format!("ab{}", "é".repeat(20));
+        assert_eq!(truncate_cell(&accented), format!("ab{}...", "é".repeat(12)));
+    }
+
+    #[test]
+    fn malformed_spreadsheets_return_errors_instead_of_panicking() {
+        let dir = std::env::temp_dir().join(format!("enklayve-xls-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // A CFB/OLE2 header followed by garbage, a truncated zip, and random bytes.
+        let mut cfb = vec![0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+        cfb.extend(std::iter::repeat(0xFF).take(4096));
+        let cases: [(&str, Vec<u8>); 4] = [
+            ("bad.xls", cfb),
+            ("bad.xlsx", b"PK\x03\x04garbage".to_vec()),
+            ("bad.xlsb", vec![0u8; 512]),
+            ("bad.ods", b"not a spreadsheet".to_vec()),
+        ];
+        for (name, bytes) in cases {
+            let path = dir.join(name);
+            std::fs::write(&path, bytes).unwrap();
+            assert!(extract_spreadsheet_text(&path).is_err(), "{name} should be rejected");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 /// Extract text from code files

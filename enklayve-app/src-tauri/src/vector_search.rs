@@ -139,7 +139,7 @@ pub async fn keyword_search(
          LIMIT ?2"
     )?;
 
-    let results = stmt.query_map(rusqlite::params![sanitized_query, top_k, conversation_id], |row| {
+    let results = stmt.query_map(rusqlite::params![sanitized_query, top_k as i64, conversation_id], |row| {
         Ok(SearchResult {
             chunk_id: row.get(0)?,
             document_id: row.get(1)?,
