@@ -51,20 +51,20 @@ impl BackupManager {
         let total_conversations: usize = conn.query_row(
             "SELECT COUNT(*) FROM conversations",
             [],
-            |row| row.get(0)
-        ).unwrap_or(0);
+            |row| row.get::<_, i64>(0)
+        ).map(|n| n as usize).unwrap_or(0);
 
         let total_documents: usize = conn.query_row(
             "SELECT COUNT(*) FROM documents",
             [],
-            |row| row.get(0)
-        ).unwrap_or(0);
+            |row| row.get::<_, i64>(0)
+        ).map(|n| n as usize).unwrap_or(0);
 
         let total_chunks: usize = conn.query_row(
             "SELECT COUNT(*) FROM chunks",
             [],
-            |row| row.get(0)
-        ).unwrap_or(0);
+            |row| row.get::<_, i64>(0)
+        ).map(|n| n as usize).unwrap_or(0);
 
         crate::logger::log_info(&format!(
             "Backup includes: {} conversations, {} documents, {} chunks",

@@ -10,6 +10,8 @@ export default defineConfig(async () => ({
 
   // Build optimizations
   build: {
+    // Never ship sourcemaps: they would embed the original source in the app bundle.
+    sourcemap: false,
     minify: 'terser',
     terserOptions: {
       compress: {

@@ -1,0 +1,39 @@
+name: Security audit
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 6 * * 1' # Mondays: catch advisories published after the last change
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  npm:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: enklayve-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - name: npm audit
+        run: npm audit --audit-level=moderate
+
+  cargo:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: enklayve-app/src-tauri
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      # Fails on any RustSec vulnerability; "unmaintained" and "unsound" notices are reported but don't fail.
+      - name: cargo audit
+        run: cargo audit
